@@ -5,7 +5,7 @@
    ========================================== */
 
 // 1. تنظیمات اتصال
-const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.com";
+const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.co";
 
 // کلید عمومی Publishable فعلی پروژه را وارد کن
 const SUPABASE_KEY = "sb_publishable_jqzS79_2gEzLwsgrD5klrQ_DsOsqAW1";
