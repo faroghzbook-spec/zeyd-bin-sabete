@@ -1,44 +1,533 @@
-const $ = (id) => document.getElementById(id);
-const subjects = ["حفظ و روان‌خوانی قرآن","تجوید تخصصی","سیره و داستان‌های اسلامی","حدیث و آداب اسلامی","مفاهیم و تدبر قرآن","آموزش زبان عربی"];
-const demoGrades = [
- {subject:subjects[0],score:18.5,date:"2026-11-12",comment:"روان‌خوانی خوب؛ مرور منظم ادامه یابد."},
- {subject:subjects[1],score:17,date:"2026-11-16",comment:"قواعد را با دقت بیشتری تمرین کنید."},
- {subject:subjects[2],score:19,date:"2026-11-20",comment:"مشارکت و پاسخ‌گویی بسیار خوب."}
-];
-let currentUser = null;
-function getGrades(){try{return JSON.parse(localStorage.getItem("zbs_grades")) || demoGrades}catch(e){return demoGrades}}
-function saveGrades(g){localStorage.setItem("zbs_grades",JSON.stringify(g))}
-function openModal(){ $("loginModal").classList.add("show"); $("loginModal").setAttribute("aria-hidden","false"); }
-function closeModal(){ $("loginModal").classList.remove("show"); $("loginModal").setAttribute("aria-hidden","true"); }
-function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2500)}
-["openLoginTop","openLoginBottom"].forEach(id=>$(id).addEventListener("click",openModal));
-document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeModal));
-$("loginModal").addEventListener("click",e=>{if(e.target===$("loginModal"))closeModal()});
-$("menuToggle").addEventListener("click",()=>$("mainNav").classList.toggle("open"));
-document.querySelectorAll("#mainNav a").forEach(a=>a.addEventListener("click",()=>$("mainNav").classList.remove("open")));
-$("loginForm").addEventListener("submit",e=>{
- e.preventDefault(); const role=$("loginRole").value, user=$("loginUser").value.trim(), pass=$("loginPass").value;
- const valid={student:{user:"student",pass:"1234",name:"علی محمدی",label:"هنرجو"},teacher:{user:"teacher",pass:"1234",name:"استاد نمونه",label:"استاد"},admin:{user:"admin",pass:"1234",name:"مدیر سامانه",label:"مدیر"}};
- if(user===valid[role].user && pass===valid[role].pass){currentUser={...valid[role],role};closeModal();$("dashboard").classList.add("show");$("dashboard").setAttribute("aria-hidden","false");renderDashboard();$("loginMessage").textContent="";}
- else $("loginMessage").textContent="اطلاعات ورود صحیح نیست. از حساب‌های نمایشی نوشته‌شده استفاده کنید.";
-});
-$("logoutBtn").addEventListener("click",()=>{$("dashboard").classList.remove("show");$("dashboard").setAttribute("aria-hidden","true");currentUser=null;toast("با موفقیت از پنل خارج شدید.")});
-function renderDashboard(){
- $("dashName").textContent=currentUser.name;$("dashRole").textContent=currentUser.label;$("welcomeTitle").textContent="سلام، "+currentUser.name+"!";
- const isStaff=currentUser.role!=="student";
- $("teacherNav").style.display=isStaff?"block":"none";$("dashTeacher").classList.toggle("visible",isStaff);
- const grades=getGrades();const scores=grades.map(g=>Number(g.score));const avg=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:0;
- $("averageScore").textContent=scores.length?avg.toFixed(1):"—";$("gradeCount").textContent=grades.length;
- $("progressLevel").textContent=avg>=18?"عالی":avg>=15?"خوب":avg>0?"در حال رشد":"—";
- $("gradesTable").innerHTML=grades.slice().reverse().map(g=>`<tr><td>${escapeHTML(g.subject)}</td><td><b>${Number(g.score).toLocaleString("fa-IR")}</b> از ۲۰</td><td>${escapeHTML(g.date||"—")}</td><td>${escapeHTML(g.comment||"—")}</td></tr>`).join("") || '<tr><td colspan="4">هنوز ارزیابی‌ای ثبت نشده است.</td></tr>';
- const bars=subjects.map(s=>{const rows=grades.filter(g=>g.subject===s);const val=rows.length?Math.round(rows.reduce((a,b)=>a+Number(b.score),0)/rows.length/20*100):0;return `<div class="progress-row"><span>${s}</span><div class="progress-track"><div class="progress-fill" style="width:${val}%"></div></div><b>${val.toLocaleString("fa-IR")}٪</b></div>`}).join("");
- $("progressBars").innerHTML=bars;
+
+/* ==========================================
+   مؤسسه قرآنی زید بن ثابت
+   اتصال به Supabase
+   ========================================== */
+
+// 1. تنظیمات اتصال
+const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.co";
+
+// کلید عمومی Publishable پروژه را اینجا قرار بده
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+if (!window.supabase) {
+  alert("کتابخانه Supabase بارگذاری نشده است. اتصال اینترنت و index.html را بررسی کنید.");
+  throw new Error("Supabase library not found");
 }
-function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("gradeDate").value=new Date().toISOString().slice(0,10);
-$("gradeForm").addEventListener("submit",e=>{
- e.preventDefault();if(!currentUser||currentUser.role==="student")return;
- const score=Number($("gradeScore").value);if(score<0||score>20){$("gradeMessage").textContent="نمره باید بین صفر تا ۲۰ باشد.";return}
- const grades=getGrades();grades.push({subject:$("gradeSubject").value,score,date:$("gradeDate").value,comment:$("gradeComment").value.trim()});saveGrades(grades);
- $("gradeMessage").textContent="نمره با موفقیت در همین مرورگر ذخیره شد."; $("gradeScore").value="";$("gradeComment").value="";renderDashboard();toast("ارزیابی ثبت شد.");
+
+if (SUPABASE_KEY === "YOUR_SUPABASE_PUBLISHABLE_KEY") {
+  alert("ابتدا کلید عمومی Supabase را در app.js وارد کنید.");
+  throw new Error("Supabase publishable key is missing");
+}
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+// 2. متغیرهای اصلی
+const $ = (id) => document.getElementById(id);
+
+let currentUser = null;
+let currentGrades = [];
+let studentEnrollments = [];
+
+const subjects = [
+  "حفظ و روان‌خوانی قرآن",
+  "تجوید تخصصی",
+  "سیره و داستان‌های اسلامی",
+  "حدیث و آداب اسلامی",
+  "مفاهیم و تدبر قرآن",
+  "آموزش زبان عربی"
+];
+
+// 3. ابزارهای عمومی
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+function toast(message) {
+  const element = $("toast");
+  if (!element) return;
+
+  element.textContent = message;
+  element.classList.add("show");
+
+  setTimeout(() => {
+    element.classList.remove("show");
+  }, 3000);
+}
+
+function showMessage(id, message) {
+  const element = $(id);
+  if (element) element.textContent = message;
+}
+
+function getRoleLabel(role) {
+  const labels = {
+    main_admin: "مدیر اصلی مؤسسه",
+    admin: "مدیر",
+    teacher: "استاد",
+    student: "هنرجو"
+  };
+
+  return labels[role] || "کاربر";
+}
+
+function isStaff() {
+  return currentUser &&
+    ["main_admin", "admin", "teacher"].includes(currentUser.role);
+}
+
+function isAdmin() {
+  return currentUser &&
+    ["main_admin", "admin"].includes(currentUser.role);
+}
+
+// 4. باز و بسته کردن پنجره ورود
+function openModal() {
+  $("loginModal").classList.add("show");
+  $("loginModal").setAttribute("aria-hidden", "false");
+}
+
+function closeModal() {
+  $("loginModal").classList.remove("show");
+  $("loginModal").setAttribute("aria-hidden", "true");
+}
+
+["openLoginTop", "openLoginBottom"].forEach(id => {
+  if ($(id)) $(id).addEventListener("click", openModal);
 });
+
+document.querySelectorAll("[data-close]").forEach(button => {
+  button.addEventListener("click", closeModal);
+});
+
+if ($("loginModal")) {
+  $("loginModal").addEventListener("click", event => {
+    if (event.target === $("loginModal")) closeModal();
+  });
+}
+
+// 5. منوی موبایل
+if ($("menuToggle")) {
+  $("menuToggle").addEventListener("click", () => {
+    $("mainNav").classList.toggle("open");
+  });
+}
+
+document.querySelectorAll("#mainNav a").forEach(link => {
+  link.addEventListener("click", () => {
+    $("mainNav").classList.remove("open");
+  });
+});
+
+// 6. دریافت پروفایل کاربر
+async function getUserProfile(userId) {
+  const { data, error } = await db
+    .from("profiles")
+    .select("id, full_name, username, role")
+    .eq("id", userId)
+    .single();
+
+  if (error) throw error;
+
+  return data;
+}
+
+// 7. ورود واقعی
+async function login(event) {
+  event.preventDefault();
+
+  const username = $("loginUser").value.trim();
+  const password = $("loginPass").value;
+  const selectedRole = $("loginRole").value;
+
+  showMessage("loginMessage", "در حال بررسی اطلاعات ورود...");
+
+  if (!username || !password) {
+    showMessage("loginMessage", "نام کاربری و رمز عبور را وارد کنید.");
+    return;
+  }
+
+  try {
+    // در این نسخه، نام کاربری ورود همان ایمیل حساب Supabase است.
+    const { data, error } = await db.auth.signInWithPassword({
+      email: username,
+      password: password
+    });
+
+    if (error) throw error;
+
+    const profile = await getUserProfile(data.user.id);
+
+    if (profile.role !== selectedRole &&
+        !(selectedRole === "admin" && profile.role === "main_admin")) {
+      await db.auth.signOut();
+
+      showMessage(
+        "loginMessage",
+        "نوع حساب انتخاب‌شده با نقش حساب شما مطابقت ندارد."
+      );
+      return;
+    }
+
+    currentUser = profile;
+
+    closeModal();
+    $("dashboard").classList.add("show");
+    $("dashboard").setAttribute("aria-hidden", "false");
+
+    showMessage("loginMessage", "");
+
+    await renderDashboard();
+
+  } catch (error) {
+    console.error("Login error:", error);
+
+    showMessage(
+      "loginMessage",
+      "ورود انجام نشد. ایمیل، رمز عبور و حساب کاربری را بررسی کنید."
+    );
+  }
+}
+
+if ($("loginForm")) {
+  $("loginForm").addEventListener("submit", login);
+}
+
+// 8. دریافت نمره‌ها
+async function loadGrades() {
+  let query = db
+    .from("grades")
+    .select(`
+      id,
+      class_id,
+      student_id,
+      teacher_id,
+      title,
+      score,
+      description,
+      assessed_on,
+      created_at
+    `)
+    .order("created_at", { ascending: false });
+
+  if (currentUser.role === "student") {
+    query = query.eq("student_id", currentUser.id);
+  } else if (currentUser.role === "teacher") {
+    query = query.eq("teacher_id", currentUser.id);
+  }
+
+  const { data, error } = await query;
+
+  if (error) throw error;
+
+  currentGrades = data || [];
+  return currentGrades;
+}
+
+// 9. دریافت هنرجویان کلاس‌ها
+async function loadStudentsForGradeForm() {
+  const select = $("gradeStudent");
+  if (!select) return;
+
+  select.innerHTML = '<option value="">در حال دریافت فهرست هنرجویان...</option>';
+
+  let query = db
+    .from("enrollments")
+    .select("id, class_id, student_id, teacher_id");
+
+  if (currentUser.role === "teacher") {
+    query = query.eq("teacher_id", currentUser.id);
+  }
+
+  const { data: enrollments, error } = await query;
+
+  if (error) {
+    console.error("Enrollment error:", error);
+    select.innerHTML = '<option value="">دریافت هنرجویان ناموفق بود</option>';
+    return;
+  }
+
+  studentEnrollments = enrollments || [];
+
+  const studentIds = [
+    ...new Set(studentEnrollments.map(item => item.student_id))
+  ];
+
+  if (!studentIds.length) {
+    select.innerHTML = '<option value="">هنرجویی در کلاس‌ها ثبت نشده است</option>';
+    return;
+  }
+
+  const { data: profiles, error: profileError } = await db
+    .from("profiles")
+    .select("id, full_name")
+    .in("id", studentIds);
+
+  if (profileError) {
+    console.error("Student profile error:", profileError);
+    select.innerHTML = '<option value="">دریافت اطلاعات هنرجویان ناموفق بود</option>';
+    return;
+  }
+
+  const profileMap = new Map(
+    (profiles || []).map(profile => [profile.id, profile])
+  );
+
+  const options = [];
+
+  studentEnrollments.forEach(enrollment => {
+    const profile = profileMap.get(enrollment.student_id);
+
+    if (!profile) return;
+
+    options.push(`
+      <option value="${escapeHTML(enrollment.student_id)}|${escapeHTML(enrollment.class_id)}">
+        ${escapeHTML(profile.full_name)}
+      </option>
+    `);
+  });
+
+  select.innerHTML = '<option value="">انتخاب هنرجو</option>' +
+    options.join("");
+}
+
+// 10. نمایش نمره‌ها و آمار
+function renderGrades() {
+  const grades = currentGrades;
+
+  const scores = grades
+    .map(item => Number(item.score))
+    .filter(score => Number.isFinite(score));
+
+  const average = scores.length
+    ? scores.reduce((sum, score) => sum + score, 0) / scores.length
+    : 0;
+
+  $("averageScore").textContent = scores.length
+    ? average.toFixed(1)
+    : "—";
+
+  $("gradeCount").textContent = scores.length.toLocaleString("fa-IR");
+
+  $("progressLevel").textContent =
+    average >= 18 ? "عالی" :
+    average >= 15 ? "خوب" :
+    average > 0 ? "در حال رشد" : "—";
+
+  $("gradesTable").innerHTML = grades.map(grade => `
+    <tr>
+      <td>${escapeHTML(grade.title || "بدون عنوان")}</td>
+      <td><b>${Number(grade.score).toLocaleString("fa-IR")}</b> از ۲۰</td>
+      <td>${escapeHTML(grade.assessed_on || "—")}</td>
+      <td>${escapeHTML(grade.description || "—")}</td>
+    </tr>
+  `).join("") || `
+    <tr>
+      <td colspan="4">هنوز ارزیابی‌ای ثبت نشده است.</td>
+    </tr>
+  `;
+
+  $("progressBars").innerHTML = subjects.map(subject => {
+    const rows = grades.filter(item => item.title === subject);
+
+    const value = rows.length
+      ? Math.round(
+          rows.reduce((sum, item) => sum + Number(item.score), 0) /
+          rows.length / 20 * 100
+        )
+      : 0;
+
+    return `
+      <div class="progress-row">
+        <span>${escapeHTML(subject)}</span>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${value}%"></div>
+        </div>
+        <b>${value.toLocaleString("fa-IR")}٪</b>
+      </div>
+    `;
+  }).join("");
+}
+
+// 11. نمایش پنل
+async function renderDashboard() {
+  $("dashName").textContent = currentUser.full_name;
+  $("dashRole").textContent = getRoleLabel(currentUser.role);
+
+  $("welcomeTitle").textContent =
+    "سلام، " + currentUser.full_name + "!";
+
+  const staff = isStaff();
+
+  $("teacherNav").style.display = staff ? "block" : "none";
+  $("dashTeacher").classList.toggle("visible", staff);
+
+  // مدیر و استاد می‌توانند فهرست هنرجویان کلاس‌های خود را ببینند.
+  if (staff) {
+    await loadStudentsForGradeForm();
+  }
+
+  try {
+    await loadGrades();
+    renderGrades();
+  } catch (error) {
+    console.error("Grade loading error:", error);
+    showMessage("gradeMessage", "دریافت نمره‌ها با خطا روبه‌رو شد.");
+  }
+}
+
+// 12. ثبت نمره در Supabase
+async function saveGrade(event) {
+  event.preventDefault();
+
+  if (!currentUser || !isStaff()) {
+    showMessage("gradeMessage", "شما اجازه ثبت نمره ندارید.");
+    return;
+  }
+
+  const selected = $("gradeStudent").value;
+  const title = $("gradeSubject").value;
+  const score = Number($("gradeScore").value);
+  const assessedOn = $("gradeDate").value;
+  const description = $("gradeComment").value.trim();
+
+  if (!selected) {
+    showMessage("gradeMessage", "ابتدا هنرجو را انتخاب کنید.");
+    return;
+  }
+
+  if (!Number.isFinite(score) || score < 0 || score > 20) {
+    showMessage("gradeMessage", "نمره باید بین صفر تا ۲۰ باشد.");
+    return;
+  }
+
+  if (!assessedOn) {
+    showMessage("gradeMessage", "تاریخ ارزیابی را وارد کنید.");
+    return;
+  }
+
+  const [studentId, classId] = selected.split("|");
+
+  const enrollment = studentEnrollments.find(item =>
+    item.student_id === studentId &&
+    item.class_id === classId
+  );
+
+  if (!enrollment) {
+    showMessage("gradeMessage", "ثبت‌نام معتبر برای این هنرجو پیدا نشد.");
+    return;
+  }
+
+  const gradeData = {
+    class_id: classId,
+    student_id: studentId,
+    teacher_id: enrollment.teacher_id || currentUser.id,
+    title: title,
+    score: score,
+    description: description,
+    assessed_on: assessedOn
+  };
+
+  const submitButton = $("gradeForm").querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  submitButton.textContent = "در حال ثبت...";
+
+  try {
+    const { error } = await db
+      .from("grades")
+      .insert(gradeData);
+
+    if (error) throw error;
+
+    $("gradeScore").value = "";
+    $("gradeComment").value = "";
+
+    showMessage("gradeMessage", "نمره با موفقیت ثبت شد.");
+
+    await loadGrades();
+    renderGrades();
+
+    toast("ارزیابی با موفقیت ثبت شد.");
+
+  } catch (error) {
+    console.error("Save grade error:", error);
+
+    showMessage(
+      "gradeMessage",
+      "ثبت نمره انجام نشد. دسترسی استاد به کلاس و تنظیمات امنیتی دیتابیس را بررسی کنید."
+    );
+
+  } finally {
+    submitButton.disabled = false;
+    submitButton.innerHTML = 'ثبت نمره <span>✦</span>';
+  }
+}
+
+if ($("gradeForm")) {
+  $("gradeForm").addEventListener("submit", saveGrade);
+}
+
+// 13. خروج از حساب
+async function logout() {
+  try {
+    const { error } = await db.auth.signOut();
+    if (error) throw error;
+
+    currentUser = null;
+    currentGrades = [];
+    studentEnrollments = [];
+
+    $("dashboard").classList.remove("show");
+    $("dashboard").setAttribute("aria-hidden", "true");
+
+    toast("با موفقیت از حساب خارج شدید.");
+
+  } catch (error) {
+    console.error("Logout error:", error);
+    toast("خروج از حساب با خطا روبه‌رو شد.");
+  }
+}
+
+if ($("logoutBtn")) {
+  $("logoutBtn").addEventListener("click", logout);
+}
+
+// 14. تاریخ پیش‌فرض فرم نمره
+if ($("gradeDate")) {
+  $("gradeDate").value = new Date().toISOString().slice(0, 10);
+}
+
+// 15. بررسی نشست قبلی کاربر
+async function restoreSession() {
+  try {
+    const { data, error } = await db.auth.getSession();
+
+    if (error) throw error;
+
+    if (!data.session) return;
+
+    const profile = await getUserProfile(data.session.user.id);
+
+    currentUser = profile;
+
+    $("dashboard").classList.add("show");
+    $("dashboard").setAttribute("aria-hidden", "false");
+
+    await renderDashboard();
+
+  } catch (error) {
+    console.error("Session restore error:", error);
+  }
+}
+
+// 16. شروع برنامه
+restoreSession();
