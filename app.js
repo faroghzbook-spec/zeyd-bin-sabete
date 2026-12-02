@@ -8,7 +8,7 @@
 const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.co";
 
 // کلید عمومی Publishable پروژه را اینجا قرار بده
-const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_KEY = "sb_publishable_jqzS79_2gEzLwsgrD5klrQ_DsOsqAW1";
 
 if (!window.supabase) {
   alert("کتابخانه Supabase بارگذاری نشده است. اتصال اینترنت و index.html را بررسی کنید.");
