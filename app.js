@@ -5,25 +5,28 @@
    ========================================== */
 
 // 1. تنظیمات اتصال
-const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.co";
+const SUPABASE_URL = "https://ccssfkpfogzfyznzfbyt.supabase.com";
 
-// کلید عمومی Publishable پروژه را اینجا قرار بده
+// کلید عمومی Publishable فعلی پروژه را وارد کن
 const SUPABASE_KEY = "sb_publishable_jqzS79_2gEzLwsgrD5klrQ_DsOsqAW1";
 
-if (!window.supabase) {
-  alert("کتابخانه Supabase بارگذاری نشده است. اتصال اینترنت و index.html را بررسی کنید.");
-  throw new Error("Supabase library not found");
-}
+// ایجاد اتصال؛ در صورت اختلال، کل برنامه متوقف نمی‌شود
+const db = window.supabase?.createClient
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
 
-if (SUPABASE_KEY === "YOUR_SUPABASE_PUBLISHABLE_KEY") {
-  alert("ابتدا کلید عمومی Supabase را در app.js وارد کنید.");
-  throw new Error("Supabase publishable key is missing");
-}
+// بررسی آماده بودن ارتباط با پایگاه داده
+function ensureDatabase(messageId = "loginMessage") {
+  if (db) return true;
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+  showMessage(
+    messageId,
+    "ارتباط با سرویس برقرار نشد. اتصال اینترنت را بررسی و صفحه را تازه‌سازی کنید."
+  );
+
+  console.error("Supabase library is unavailable.");
+  return false;
+}
 
 // 2. متغیرهای اصلی
 const $ = (id) => document.getElementById(id);
@@ -92,13 +95,19 @@ function isAdmin() {
 
 // 4. باز و بسته کردن پنجره ورود
 function openModal() {
-  $("loginModal").classList.add("show");
-  $("loginModal").setAttribute("aria-hidden", "false");
+  const modal = $("loginModal");
+  if (!modal) return;
+
+  modal.classList.add("show");
+  modal.setAttribute("aria-hidden", "false");
 }
 
 function closeModal() {
-  $("loginModal").classList.remove("show");
-  $("loginModal").setAttribute("aria-hidden", "true");
+  const modal = $("loginModal");
+  if (!modal) return;
+
+  modal.classList.remove("show");
+  modal.setAttribute("aria-hidden", "true");
 }
 
 ["openLoginTop", "openLoginBottom"].forEach(id => {
@@ -118,13 +127,13 @@ if ($("loginModal")) {
 // 5. منوی موبایل
 if ($("menuToggle")) {
   $("menuToggle").addEventListener("click", () => {
-    $("mainNav").classList.toggle("open");
+    $("mainNav")?.classList.toggle("open");
   });
 }
 
 document.querySelectorAll("#mainNav a").forEach(link => {
   link.addEventListener("click", () => {
-    $("mainNav").classList.remove("open");
+    $("mainNav")?.classList.remove("open");
   });
 });
 
@@ -145,9 +154,9 @@ async function getUserProfile(userId) {
 async function login(event) {
   event.preventDefault();
 
-  const username = $("loginUser").value.trim();
-  const password = $("loginPass").value;
-  const selectedRole = $("loginRole").value;
+  const username = $("loginUser")?.value.trim();
+  const password = $("loginPass")?.value;
+  const selectedRole = $("loginRole")?.value;
 
   showMessage("loginMessage", "در حال بررسی اطلاعات ورود...");
 
@@ -155,6 +164,8 @@ async function login(event) {
     showMessage("loginMessage", "نام کاربری و رمز عبور را وارد کنید.");
     return;
   }
+
+  if (!ensureDatabase()) return;
 
   try {
     // در این نسخه، نام کاربری ورود همان ایمیل حساب Supabase است.
@@ -167,8 +178,10 @@ async function login(event) {
 
     const profile = await getUserProfile(data.user.id);
 
-    if (profile.role !== selectedRole &&
-        !(selectedRole === "admin" && profile.role === "main_admin")) {
+    if (
+      profile.role !== selectedRole &&
+      !(selectedRole === "admin" && profile.role === "main_admin")
+    ) {
       await db.auth.signOut();
 
       showMessage(
@@ -181,8 +194,9 @@ async function login(event) {
     currentUser = profile;
 
     closeModal();
-    $("dashboard").classList.add("show");
-    $("dashboard").setAttribute("aria-hidden", "false");
+
+    $("dashboard")?.classList.add("show");
+    $("dashboard")?.setAttribute("aria-hidden", "false");
 
     showMessage("loginMessage", "");
 
@@ -238,7 +252,8 @@ async function loadStudentsForGradeForm() {
   const select = $("gradeStudent");
   if (!select) return;
 
-  select.innerHTML = '<option value="">در حال دریافت فهرست هنرجویان...</option>';
+  select.innerHTML =
+    '<option value="">در حال دریافت فهرست هنرجویان...</option>';
 
   let query = db
     .from("enrollments")
@@ -252,7 +267,8 @@ async function loadStudentsForGradeForm() {
 
   if (error) {
     console.error("Enrollment error:", error);
-    select.innerHTML = '<option value="">دریافت هنرجویان ناموفق بود</option>';
+    select.innerHTML =
+      '<option value="">دریافت هنرجویان ناموفق بود</option>';
     return;
   }
 
@@ -263,7 +279,8 @@ async function loadStudentsForGradeForm() {
   ];
 
   if (!studentIds.length) {
-    select.innerHTML = '<option value="">هنرجویی در کلاس‌ها ثبت نشده است</option>';
+    select.innerHTML =
+      '<option value="">هنرجویی در کلاس‌ها ثبت نشده است</option>';
     return;
   }
 
@@ -274,7 +291,8 @@ async function loadStudentsForGradeForm() {
 
   if (profileError) {
     console.error("Student profile error:", profileError);
-    select.innerHTML = '<option value="">دریافت اطلاعات هنرجویان ناموفق بود</option>';
+    select.innerHTML =
+      '<option value="">دریافت اطلاعات هنرجویان ناموفق بود</option>';
     return;
   }
 
@@ -296,8 +314,8 @@ async function loadStudentsForGradeForm() {
     `);
   });
 
-  select.innerHTML = '<option value="">انتخاب هنرجو</option>' +
-    options.join("");
+  select.innerHTML =
+    '<option value="">انتخاب هنرجو</option>' + options.join("");
 }
 
 // 10. نمایش نمره‌ها و آمار
@@ -312,66 +330,90 @@ function renderGrades() {
     ? scores.reduce((sum, score) => sum + score, 0) / scores.length
     : 0;
 
-  $("averageScore").textContent = scores.length
-    ? average.toFixed(1)
-    : "—";
+  if ($("averageScore")) {
+    $("averageScore").textContent = scores.length
+      ? average.toFixed(1)
+      : "—";
+  }
 
-  $("gradeCount").textContent = scores.length.toLocaleString("fa-IR");
+  if ($("gradeCount")) {
+    $("gradeCount").textContent =
+      scores.length.toLocaleString("fa-IR");
+  }
 
-  $("progressLevel").textContent =
-    average >= 18 ? "عالی" :
-    average >= 15 ? "خوب" :
-    average > 0 ? "در حال رشد" : "—";
+  if ($("progressLevel")) {
+    $("progressLevel").textContent =
+      average >= 18 ? "عالی" :
+      average >= 15 ? "خوب" :
+      average > 0 ? "در حال رشد" : "—";
+  }
 
-  $("gradesTable").innerHTML = grades.map(grade => `
-    <tr>
-      <td>${escapeHTML(grade.title || "بدون عنوان")}</td>
-      <td><b>${Number(grade.score).toLocaleString("fa-IR")}</b> از ۲۰</td>
-      <td>${escapeHTML(grade.assessed_on || "—")}</td>
-      <td>${escapeHTML(grade.description || "—")}</td>
-    </tr>
-  `).join("") || `
-    <tr>
-      <td colspan="4">هنوز ارزیابی‌ای ثبت نشده است.</td>
-    </tr>
-  `;
-
-  $("progressBars").innerHTML = subjects.map(subject => {
-    const rows = grades.filter(item => item.title === subject);
-
-    const value = rows.length
-      ? Math.round(
-          rows.reduce((sum, item) => sum + Number(item.score), 0) /
-          rows.length / 20 * 100
-        )
-      : 0;
-
-    return `
-      <div class="progress-row">
-        <span>${escapeHTML(subject)}</span>
-        <div class="progress-track">
-          <div class="progress-fill" style="width:${value}%"></div>
-        </div>
-        <b>${value.toLocaleString("fa-IR")}٪</b>
-      </div>
+  if ($("gradesTable")) {
+    $("gradesTable").innerHTML = grades.map(grade => `
+      <tr>
+        <td>${escapeHTML(grade.title || "بدون عنوان")}</td>
+        <td><b>${Number(grade.score).toLocaleString("fa-IR")}</b> از ۲۰</td>
+        <td>${escapeHTML(grade.assessed_on || "—")}</td>
+        <td>${escapeHTML(grade.description || "—")}</td>
+      </tr>
+    `).join("") || `
+      <tr>
+        <td colspan="4">هنوز ارزیابی‌ای ثبت نشده است.</td>
+      </tr>
     `;
-  }).join("");
+  }
+
+  if ($("progressBars")) {
+    $("progressBars").innerHTML = subjects.map(subject => {
+      const rows = grades.filter(item => item.title === subject);
+
+      const value = rows.length
+        ? Math.round(
+            rows.reduce((sum, item) => sum + Number(item.score), 0) /
+            rows.length / 20 * 100
+          )
+        : 0;
+
+      return `
+        <div class="progress-row">
+          <span>${escapeHTML(subject)}</span>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${value}%"></div>
+          </div>
+          <b>${value.toLocaleString("fa-IR")}٪</b>
+        </div>
+      `;
+    }).join("");
+  }
 }
 
 // 11. نمایش پنل
 async function renderDashboard() {
-  $("dashName").textContent = currentUser.full_name;
-  $("dashRole").textContent = getRoleLabel(currentUser.role);
+  if (!currentUser) return;
 
-  $("welcomeTitle").textContent =
-    "سلام، " + currentUser.full_name + "!";
+  if ($("dashName")) {
+    $("dashName").textContent = currentUser.full_name || "";
+  }
+
+  if ($("dashRole")) {
+    $("dashRole").textContent = getRoleLabel(currentUser.role);
+  }
+
+  if ($("welcomeTitle")) {
+    $("welcomeTitle").textContent =
+      "سلام، " + (currentUser.full_name || "") + "!";
+  }
 
   const staff = isStaff();
 
-  $("teacherNav").style.display = staff ? "block" : "none";
-  $("dashTeacher").classList.toggle("visible", staff);
+  if ($("teacherNav")) {
+    $("teacherNav").style.display = staff ? "block" : "none";
+  }
 
-  // مدیر و استاد می‌توانند فهرست هنرجویان کلاس‌های خود را ببینند.
+  if ($("dashTeacher")) {
+    $("dashTeacher").classList.toggle("visible", staff);
+  }
+
   if (staff) {
     await loadStudentsForGradeForm();
   }
@@ -389,16 +431,18 @@ async function renderDashboard() {
 async function saveGrade(event) {
   event.preventDefault();
 
+  if (!ensureDatabase("gradeMessage")) return;
+
   if (!currentUser || !isStaff()) {
     showMessage("gradeMessage", "شما اجازه ثبت نمره ندارید.");
     return;
   }
 
-  const selected = $("gradeStudent").value;
-  const title = $("gradeSubject").value;
-  const score = Number($("gradeScore").value);
-  const assessedOn = $("gradeDate").value;
-  const description = $("gradeComment").value.trim();
+  const selected = $("gradeStudent")?.value;
+  const title = $("gradeSubject")?.value;
+  const score = Number($("gradeScore")?.value);
+  const assessedOn = $("gradeDate")?.value;
+  const description = $("gradeComment")?.value.trim();
 
   if (!selected) {
     showMessage("gradeMessage", "ابتدا هنرجو را انتخاب کنید.");
@@ -437,9 +481,13 @@ async function saveGrade(event) {
     assessed_on: assessedOn
   };
 
-  const submitButton = $("gradeForm").querySelector('button[type="submit"]');
-  submitButton.disabled = true;
-  submitButton.textContent = "در حال ثبت...";
+  const submitButton =
+    $("gradeForm")?.querySelector('button[type="submit"]');
+
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "در حال ثبت...";
+  }
 
   try {
     const { error } = await db
@@ -448,8 +496,8 @@ async function saveGrade(event) {
 
     if (error) throw error;
 
-    $("gradeScore").value = "";
-    $("gradeComment").value = "";
+    if ($("gradeScore")) $("gradeScore").value = "";
+    if ($("gradeComment")) $("gradeComment").value = "";
 
     showMessage("gradeMessage", "نمره با موفقیت ثبت شد.");
 
@@ -467,8 +515,10 @@ async function saveGrade(event) {
     );
 
   } finally {
-    submitButton.disabled = false;
-    submitButton.innerHTML = 'ثبت نمره <span>✦</span>';
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.innerHTML = 'ثبت نمره <span>✦</span>';
+    }
   }
 }
 
@@ -478,6 +528,8 @@ if ($("gradeForm")) {
 
 // 13. خروج از حساب
 async function logout() {
+  if (!ensureDatabase()) return;
+
   try {
     const { error } = await db.auth.signOut();
     if (error) throw error;
@@ -486,8 +538,8 @@ async function logout() {
     currentGrades = [];
     studentEnrollments = [];
 
-    $("dashboard").classList.remove("show");
-    $("dashboard").setAttribute("aria-hidden", "true");
+    $("dashboard")?.classList.remove("show");
+    $("dashboard")?.setAttribute("aria-hidden", "true");
 
     toast("با موفقیت از حساب خارج شدید.");
 
@@ -508,6 +560,11 @@ if ($("gradeDate")) {
 
 // 15. بررسی نشست قبلی کاربر
 async function restoreSession() {
+  if (!db) {
+    console.error("Supabase is unavailable. Session was not restored.");
+    return;
+  }
+
   try {
     const { data, error } = await db.auth.getSession();
 
@@ -519,8 +576,8 @@ async function restoreSession() {
 
     currentUser = profile;
 
-    $("dashboard").classList.add("show");
-    $("dashboard").setAttribute("aria-hidden", "false");
+    $("dashboard")?.classList.add("show");
+    $("dashboard")?.setAttribute("aria-hidden", "false");
 
     await renderDashboard();
 
